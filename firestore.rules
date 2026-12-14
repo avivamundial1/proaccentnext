@@ -1,0 +1,590 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connection validation check
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath()).data.role : 'cliente';
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'avivamundial1@gmail.com' ||
+        userRole() == 'super_admin'
+      );
+    }
+
+    function isStaff() {
+      return isSuperAdmin() || (isSignedIn() && userRole() in [
+        'admin_operativo',
+        'atencion_cliente',
+        'contabilidad',
+        'recepcion_taller'
+      ]);
+    }
+
+    function isOpsAdmin() {
+      return isSuperAdmin() || (isSignedIn() && userRole() == 'admin_operativo');
+    }
+
+    function isWorkshopStaff() {
+      return isSuperAdmin() || (isSignedIn() && userRole() in ['admin_operativo', 'recepcion_taller']);
+    }
+
+    function isFinance() {
+      return isSuperAdmin() || (isSignedIn() && userRole() == 'contabilidad');
+    }
+
+    function isApprovedTechnician() {
+      return isSignedIn() && hasUserDoc() &&
+        get(userDocPath()).data.role == 'tecnico' &&
+        get(userDocPath()).data.approvalStatus == 'aprobado';
+    }
+
+    function isApprovedSupplier() {
+      return isSignedIn() && hasUserDoc() &&
+        get(userDocPath()).data.role == 'proveedor' &&
+        get(userDocPath()).data.approvalStatus == 'aprobado';
+    }
+
+    function isApprovedRider() {
+      return isSignedIn() && hasUserDoc() &&
+        get(userDocPath()).data.role == 'motorizado' &&
+        get(userDocPath()).data.approvalStatus == 'aprobado';
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'approvalStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'approvalStatus', 'availabilityStatus',
+          'city', 'phone', 'documentId', 'storeName', 'vehicleType', 'vehiclePlate',
+          'specialties', 'permissions', 'rating', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isStr(data.name, 2, 120)
+        && isStr(data.email, 5, 180)
+        && data.role in [
+          'super_admin', 'admin_operativo', 'atencion_cliente', 'contabilidad',
+          'cliente', 'tecnico', 'proveedor', 'motorizado', 'recepcion_taller'
+        ]
+        && data.approvalStatus in ['aprobado', 'pendiente', 'rechazado', 'suspendido']
+        && (!('availabilityStatus' in data) || data.availabilityStatus in ['disponible', 'ocupado', 'desconectado'])
+        && (!('city' in data) || isStr(data.city, 0, 80))
+        && (!('phone' in data) || isStr(data.phone, 0, 40))
+        && (!('documentId' in data) || isStr(data.documentId, 0, 50))
+        && (!('storeName' in data) || isStr(data.storeName, 0, 120))
+        && (!('vehicleType' in data) || isStr(data.vehicleType, 0, 60))
+        && (!('vehiclePlate' in data) || isStr(data.vehiclePlate, 0, 20))
+        && (!('specialties' in data) || (data.specialties is list && data.specialties.size() <= 15))
+        && (!('permissions' in data) || (data.permissions is list && data.permissions.size() <= 25))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicPartner(data) {
+      return data.keys().hasAll(['partnerId', 'displayName', 'partnerType', 'city', 'verified', 'updatedAt'])
+        && data.keys().hasOnly(['partnerId', 'displayName', 'partnerType', 'city', 'specialties', 'rating', 'completedJobs', 'verified', 'updatedAt'])
+        && isValidId(data.partnerId)
+        && isStr(data.displayName, 2, 120)
+        && data.partnerType in ['tecnico', 'proveedor']
+        && isStr(data.city, 1, 80)
+        && data.verified is bool
+        && (!('specialties' in data) || (data.specialties is list && data.specialties.size() <= 15))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('completedJobs' in data) || (data.completedJobs is number && data.completedJobs >= 0))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEquipment(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'equipmentType', 'brand', 'model', 'serial', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'equipmentType', 'brand', 'model', 'serial', 'processor', 'ram', 'storage', 'os', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.equipmentType in ['portatil', 'escritorio', 'all_in_one', 'impresora_tinta', 'impresora_laser']
+        && isStr(data.brand, 1, 60)
+        && isStr(data.model, 1, 80)
+        && isStr(data.serial, 1, 80)
+        && (!('processor' in data) || isStr(data.processor, 0, 80))
+        && (!('ram' in data) || isStr(data.ram, 0, 40))
+        && (!('storage' in data) || isStr(data.storage, 0, 40))
+        && (!('os' in data) || isStr(data.os, 0, 60))
+        && (!('notes' in data) || isStr(data.notes, 0, 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceOrder(data) {
+      return data.keys().hasAll(['id', 'orderCode', 'clientId', 'modality', 'equipmentSummary', 'issueDescription', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orderCode', 'clientId', 'modality', 'equipmentId', 'equipmentSummary',
+          'equipmentType', 'issueDescription', 'city', 'neighborhood', 'scheduledDate',
+          'scheduledSlot', 'status', 'technicianId', 'riderId', 'quoteTotal',
+          'quoteApproved', 'diagnosisNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.orderCode, 3, 32)
+        && isValidId(data.clientId)
+        && data.modality in ['domicilio', 'taller_cita', 'recogida']
+        && isStr(data.equipmentSummary, 2, 180)
+        && isStr(data.issueDescription, 5, 1000)
+        && isStr(data.status, 2, 50)
+        && (!('equipmentId' in data) || isStr(data.equipmentId, 0, 128))
+        && (!('equipmentType' in data) || isStr(data.equipmentType, 0, 50))
+        && (!('city' in data) || isStr(data.city, 0, 80))
+        && (!('neighborhood' in data) || isStr(data.neighborhood, 0, 80))
+        && (!('scheduledDate' in data) || isStr(data.scheduledDate, 0, 30))
+        && (!('scheduledSlot' in data) || isStr(data.scheduledSlot, 0, 40))
+        && (!('technicianId' in data) || isStr(data.technicianId, 0, 128))
+        && (!('riderId' in data) || isStr(data.riderId, 0, 128))
+        && (!('quoteTotal' in data) || (data.quoteTotal is number && data.quoteTotal >= 0))
+        && (!('quoteApproved' in data) || data.quoteApproved is bool)
+        && (!('diagnosisNotes' in data) || isStr(data.diagnosisNotes, 0, 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'supplierId', 'supplierName', 'name', 'category', 'price', 'stock', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'supplierId', 'supplierName', 'name', 'category', 'brand', 'model',
+          'sku', 'description', 'price', 'stock', 'warrantyMonths', 'dispatchTime',
+          'city', 'condition', 'compatibility', 'status', 'imageUrl', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.supplierId)
+        && isStr(data.supplierName, 2, 120)
+        && isStr(data.name, 2, 140)
+        && isStr(data.category, 2, 60)
+        && data.price is number && data.price >= 0
+        && data.stock is number && data.stock >= 0
+        && data.status in ['borrador', 'pendiente_aprobacion', 'publicado', 'agotado', 'suspendido']
+        && (!('brand' in data) || isStr(data.brand, 0, 60))
+        && (!('model' in data) || isStr(data.model, 0, 80))
+        && (!('sku' in data) || isStr(data.sku, 0, 50))
+        && (!('description' in data) || isStr(data.description, 0, 800))
+        && (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0))
+        && (!('dispatchTime' in data) || isStr(data.dispatchTime, 0, 60))
+        && (!('city' in data) || isStr(data.city, 0, 80))
+        && (!('condition' in data) || data.condition in ['nuevo', 'reacondicionado', 'oem'])
+        && (!('compatibility' in data) || isStr(data.compatibility, 0, 200))
+        && (!('imageUrl' in data) || isStr(data.imageUrl, 0, 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketplaceOrder(data) {
+      return data.keys().hasAll(['id', 'orderCode', 'buyerId', 'supplierId', 'productName', 'quantity', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orderCode', 'buyerId', 'supplierId', 'riderId', 'linkedServiceOrderId',
+          'productId', 'productName', 'quantity', 'totalAmount', 'status', 'city', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.orderCode, 3, 32)
+        && isValidId(data.buyerId)
+        && isValidId(data.supplierId)
+        && isStr(data.productName, 2, 140)
+        && data.quantity is number && data.quantity >= 1
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.status in ['pendiente', 'aceptado', 'en_preparacion', 'listo_recoger', 'en_camino', 'entregado', 'rechazado']
+        && (!('riderId' in data) || isStr(data.riderId, 0, 128))
+        && (!('linkedServiceOrderId' in data) || isStr(data.linkedServiceOrderId, 0, 128))
+        && (!('productId' in data) || isStr(data.productId, 0, 128))
+        && (!('city' in data) || isStr(data.city, 0, 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogisticsTask(data) {
+      return data.keys().hasAll(['id', 'taskCode', 'taskType', 'pickupZone', 'dropoffZone', 'fee', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'taskCode', 'taskType', 'referenceOrderId', 'riderId',
+          'pickupZone', 'dropoffZone', 'distanceKm', 'fee', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.taskCode, 3, 32)
+        && data.taskType in ['recogida_equipo', 'entrega_equipo', 'repuesto_tecnico', 'pedido_marketplace']
+        && isStr(data.pickupZone, 2, 120)
+        && isStr(data.dropoffZone, 2, 120)
+        && data.fee is number && data.fee >= 0
+        && data.status in ['disponible', 'aceptado', 'recogido', 'en_ruta', 'entregado']
+        && (!('referenceOrderId' in data) || isStr(data.referenceOrderId, 0, 128))
+        && (!('riderId' in data) || isStr(data.riderId, 0, 128))
+        && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarranty(data) {
+      return data.keys().hasAll(['id', 'serviceOrderId', 'clientId', 'equipmentSummary', 'workPerformed', 'validUntil', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'serviceOrderId', 'clientId', 'equipmentSummary', 'workPerformed',
+          'validUntil', 'status', 'claimReason', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.serviceOrderId)
+        && isValidId(data.clientId)
+        && isStr(data.equipmentSummary, 2, 180)
+        && isStr(data.workPerformed, 2, 300)
+        && isStr(data.validUntil, 4, 40)
+        && data.status in ['vigente', 'solicitada', 'en_revision', 'aprobada', 'cerrada']
+        && (!('claimReason' in data) || isStr(data.claimReason, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['id', 'techCommissionPct', 'marketplaceCommissionPct', 'logisticsCommissionPct', 'pickupBaseFee', 'diagnosticBaseFee', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'techCommissionPct', 'marketplaceCommissionPct', 'logisticsCommissionPct', 'pickupBaseFee', 'diagnosticBaseFee', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && data.techCommissionPct is number && data.techCommissionPct >= 0 && data.techCommissionPct <= 60
+        && data.marketplaceCommissionPct is number && data.marketplaceCommissionPct >= 0 && data.marketplaceCommissionPct <= 60
+        && data.logisticsCommissionPct is number && data.logisticsCommissionPct >= 0 && data.logisticsCommissionPct <= 60
+        && data.pickupBaseFee is number && data.pickupBaseFee >= 0
+        && data.diagnosticBaseFee is number && data.diagnosticBaseFee >= 0
+        && (!('updatedBy' in data) || isStr(data.updatedBy, 0, 128))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll(['id', 'orderCode', 'beneficiaryId', 'beneficiaryRole', 'grossAmount', 'commissionAmount', 'netAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orderCode', 'beneficiaryId', 'beneficiaryRole', 'grossAmount',
+          'commissionPct', 'commissionAmount', 'netAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.orderCode, 3, 32)
+        && isValidId(data.beneficiaryId)
+        && isStr(data.beneficiaryRole, 2, 40)
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.commissionAmount is number && data.commissionAmount >= 0
+        && data.netAmount is number && data.netAmount >= 0
+        && data.status in ['pendiente', 'liquidado', 'reembolsado']
+        && (!('commissionPct' in data) || (data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['id', 'userId', 'subject', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'orderCode', 'subject', 'description', 'status', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isStr(data.subject, 2, 160)
+        && isStr(data.description, 4, 1000)
+        && data.status in ['abierto', 'en_proceso', 'resuelto']
+        && (!('orderCode' in data) || isStr(data.orderCode, 0, 32))
+        && (!('resolutionNote' in data) || isStr(data.resolutionNote, 0, 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorRole', 'action', 'target', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorRole', 'action', 'target', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && isStr(data.actorRole, 2, 40)
+        && isStr(data.action, 2, 140)
+        && isStr(data.target, 2, 140)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (PII Protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isStaff());
+      allow list: if isStaff();
+      allow create: if isValidId(userId) && isSignedIn() && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role in ['cliente', 'tecnico', 'proveedor', 'motorizado'] &&
+            (
+              (incoming().role == 'cliente' && incoming().approvalStatus == 'aprobado') ||
+              (incoming().role != 'cliente' && incoming().approvalStatus == 'pendiente')
+            )
+          )
+        );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isOpsAdmin() && existing().role != 'super_admin' && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['approvalStatus', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().approvalStatus == existing().approvalStatus && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'phone', 'availabilityStatus', 'specialties', 'storeName', 'vehicleType', 'vehiclePlate', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 2. Public Directory (Non-PII Partners)
+    match /public_directory/{partnerId} {
+      allow get: if isValidId(partnerId);
+      allow list: if true;
+      allow create, update: if isValidId(partnerId) && isSignedIn() && isValidPublicPartner(incoming())
+        && incoming().updatedAt == request.time
+        && (isSuperAdmin() || isOpsAdmin());
+      allow delete: if isSuperAdmin();
+    }
+
+    // 3. Client Equipment
+    match /equipment/{equipmentId} {
+      allow get: if isValidId(equipmentId) && isSignedIn() && (existing().ownerId == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isStaff());
+      allow create: if isValidId(equipmentId) && isSignedIn() && isValidEquipment(incoming())
+        && incoming().id == equipmentId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(equipmentId) && isSignedIn() && isValidEquipment(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isStaff());
+      allow delete: if isValidId(equipmentId) && isSignedIn() && (existing().ownerId == request.auth.uid || isSuperAdmin());
+    }
+
+    // 4. Service Orders (Strict Isolation: Technicians only see domicile orders, never taller_cita or recogida)
+    match /service_orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().clientId == request.auth.uid ||
+        isStaff() ||
+        (isApprovedTechnician() && existing().modality == 'domicilio' && (existing().technicianId == request.auth.uid || existing().status == 'pendiente_asignacion'))
+      );
+      allow list: if isSignedIn() && (
+        resource.data.clientId == request.auth.uid ||
+        isStaff() ||
+        (isApprovedTechnician() && resource.data.modality == 'domicilio' && (resource.data.technicianId == request.auth.uid || resource.data.status == 'pendiente_asignacion'))
+      );
+      allow create: if isValidId(orderId) && isSignedIn() && isValidServiceOrder(incoming())
+        && incoming().id == orderId
+        && (incoming().clientId == request.auth.uid || isWorkshopStaff() || isSuperAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isSignedIn() && isValidServiceOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().clientId == existing().clientId
+        && incoming().modality == existing().modality
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (existing().status != 'finalizado' && existing().status != 'entregado' && (
+            isWorkshopStaff() ||
+            (existing().clientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['quoteApproved', 'status', 'updatedAt'])) ||
+            (isApprovedTechnician() && existing().modality == 'domicilio' && (existing().technicianId == request.auth.uid || existing().status == 'pendiente_asignacion') && incoming().diff(existing()).affectedKeys().hasOnly(['technicianId', 'status', 'quoteTotal', 'diagnosisNotes', 'updatedAt']))
+          ))
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 5. Marketplace Products
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().status == 'publicado' || (isSignedIn() && (existing().supplierId == request.auth.uid || isStaff())));
+      allow list: if resource.data.status == 'publicado' || (isSignedIn() && (resource.data.supplierId == request.auth.uid || isStaff()));
+      allow create: if isValidId(productId) && isSignedIn() && isValidProduct(incoming())
+        && incoming().id == productId
+        && (isSuperAdmin() || isOpsAdmin() || (isApprovedSupplier() && incoming().supplierId == request.auth.uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isSignedIn() && isValidProduct(incoming())
+        && incoming().id == existing().id
+        && incoming().supplierId == existing().supplierId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          isOpsAdmin() ||
+          (isApprovedSupplier() && existing().supplierId == request.auth.uid)
+        );
+      allow delete: if isValidId(productId) && isSignedIn() && (existing().supplierId == request.auth.uid || isSuperAdmin());
+    }
+
+    // 6. Marketplace Orders
+    match /marketplace_orders/{mpOrderId} {
+      allow get: if isValidId(mpOrderId) && isSignedIn() && (
+        existing().buyerId == request.auth.uid ||
+        existing().supplierId == request.auth.uid ||
+        existing().riderId == request.auth.uid ||
+        isStaff()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.buyerId == request.auth.uid ||
+        resource.data.supplierId == request.auth.uid ||
+        resource.data.riderId == request.auth.uid ||
+        isStaff()
+      );
+      allow create: if isValidId(mpOrderId) && isSignedIn() && isValidMarketplaceOrder(incoming())
+        && incoming().id == mpOrderId
+        && (incoming().buyerId == request.auth.uid || isSuperAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mpOrderId) && isSignedIn() && isValidMarketplaceOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().buyerId == existing().buyerId
+        && incoming().supplierId == existing().supplierId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (existing().status != 'entregado' && existing().status != 'rechazado' && (
+            isOpsAdmin() ||
+            (existing().supplierId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riderId', 'updatedAt'])) ||
+            (isApprovedRider() && existing().riderId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ))
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 7. Logistics Tasks
+    match /logistics_tasks/{taskId} {
+      allow get: if isValidId(taskId) && isSignedIn() && (
+        isStaff() ||
+        (isApprovedRider() && (existing().riderId == request.auth.uid || existing().status == 'disponible'))
+      );
+      allow list: if isSignedIn() && (
+        isStaff() ||
+        (isApprovedRider() && (resource.data.riderId == request.auth.uid || resource.data.status == 'disponible'))
+      );
+      allow create: if isValidId(taskId) && isSignedIn() && isValidLogisticsTask(incoming())
+        && incoming().id == taskId
+        && (isStaff() || isApprovedTechnician() || isApprovedSupplier())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) && isSignedIn() && isValidLogisticsTask(incoming())
+        && incoming().id == existing().id
+        && incoming().fee == existing().fee
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (existing().status != 'entregado' && (
+            isOpsAdmin() ||
+            (isApprovedRider() && (existing().riderId == request.auth.uid || existing().status == 'disponible') && incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'status', 'updatedAt']))
+          ))
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 8. Warranties
+    match /warranties/{warrantyId} {
+      allow get: if isValidId(warrantyId) && isSignedIn() && (existing().clientId == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.clientId == request.auth.uid || isStaff());
+      allow create: if isValidId(warrantyId) && isSignedIn() && isValidWarranty(incoming())
+        && incoming().id == warrantyId
+        && isStaff()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(warrantyId) && isSignedIn() && isValidWarranty(incoming())
+        && incoming().id == existing().id
+        && incoming().clientId == existing().clientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          isStaff() ||
+          (existing().clientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimReason', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // 9. Platform Config (Configurable Commissions - Super Admin Only)
+    match /platform_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isStaff();
+      allow create, update: if isValidId(configId) && isSuperAdmin() && isValidPlatformConfig(incoming())
+        && incoming().id == configId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 10. Financial Ledger
+    match /ledger_entries/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (isFinance() || existing().beneficiaryId == request.auth.uid);
+      allow list: if isSignedIn() && (isFinance() || resource.data.beneficiaryId == request.auth.uid);
+      allow create: if isValidId(entryId) && isSignedIn() && isValidLedgerEntry(incoming())
+        && incoming().id == entryId
+        && (isFinance() || isOpsAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) && isFinance() && isValidLedgerEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin();
+    }
+
+    // 11. Support Tickets
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().userId == request.auth.uid || isStaff());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow create: if isValidId(ticketId) && isSignedIn() && isValidTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId) && isSignedIn() && isValidTicket(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isStaff() || existing().userId == request.auth.uid);
+      allow delete: if isSuperAdmin();
+    }
+
+    // 12. Audit Logs (Immutable)
+    match /audit_logs/{logId} {
+      allow get, list: if isSuperAdmin() || isOpsAdmin();
+      allow create: if isValidId(logId) && isSignedIn() && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

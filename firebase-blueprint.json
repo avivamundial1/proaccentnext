@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Centralized user account, role assignment, and approval status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "super_admin",
+            "admin_operativo",
+            "atencion_cliente",
+            "contabilidad",
+            "cliente",
+            "tecnico",
+            "proveedor",
+            "motorizado",
+            "recepcion_taller"
+          ]
+        },
+        "approvalStatus": { "type": "string", "enum": ["aprobado", "pendiente", "rechazado", "suspendido"] },
+        "availabilityStatus": { "type": "string", "enum": ["disponible", "ocupado", "desconectado"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "documentId": { "type": "string", "maxLength": 50 },
+        "storeName": { "type": "string", "maxLength": 120 },
+        "vehicleType": { "type": "string", "maxLength": 60 },
+        "vehiclePlate": { "type": "string", "maxLength": 20 },
+        "specialties": { "type": "array" },
+        "permissions": { "type": "array" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "PublicPartnerDirectory": {
+      "title": "PublicPartnerDirectory",
+      "description": "Non-PII public profile for verified technicians and suppliers.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "partnerType": { "type": "string", "enum": ["tecnico", "proveedor"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "specialties": { "type": "array" },
+        "rating": { "type": "number" },
+        "completedJobs": { "type": "number" },
+        "verified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "displayName", "partnerType", "city", "verified", "updatedAt"]
+    },
+    "ClientEquipment": {
+      "title": "ClientEquipment",
+      "description": "Hardware equipment registered by a client.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentType": { "type": "string", "enum": ["portatil", "escritorio", "all_in_one", "impresora_tinta", "impresora_laser"] },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "serial": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "processor": { "type": "string", "maxLength": 80 },
+        "ram": { "type": "string", "maxLength": 40 },
+        "storage": { "type": "string", "maxLength": 40 },
+        "os": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "equipmentType", "brand", "model", "serial", "createdAt", "updatedAt"]
+    },
+    "ServiceOrder": {
+      "title": "ServiceOrder",
+      "description": "Technical service order across domicilio, workshop drop-off, or pickup modalities.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "modality": { "type": "string", "enum": ["domicilio", "taller_cita", "recogida"] },
+        "equipmentId": { "type": "string", "maxLength": 128 },
+        "equipmentSummary": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "equipmentType": { "type": "string", "maxLength": 50 },
+        "issueDescription": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "city": { "type": "string", "maxLength": 80 },
+        "neighborhood": { "type": "string", "maxLength": 80 },
+        "scheduledDate": { "type": "string", "maxLength": 30 },
+        "scheduledSlot": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 50 },
+        "technicianId": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "quoteTotal": { "type": "number" },
+        "quoteApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderCode", "clientId", "modality", "equipmentSummary", "issueDescription", "status", "createdAt", "updatedAt"]
+    },
+    "ProductListing": {
+      "title": "ProductListing",
+      "description": "Technology spare parts, accessories, peripherals, and software listed in the marketplace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "brand": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "sku": { "type": "string", "maxLength": 50 },
+        "description": { "type": "string", "maxLength": 800 },
+        "price": { "type": "number" },
+        "stock": { "type": "number" },
+        "warrantyMonths": { "type": "number" },
+        "dispatchTime": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 80 },
+        "condition": { "type": "string", "enum": ["nuevo", "reacondicionado", "oem"] },
+        "compatibility": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["borrador", "pendiente_aprobacion", "publicado", "agotado", "suspendido"] },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "supplierId", "supplierName", "name", "category", "price", "stock", "status", "createdAt", "updatedAt"]
+    },
+    "MarketplaceOrder": {
+      "title": "MarketplaceOrder",
+      "description": "Purchase order from the marketplace, optionally linked to a service order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "linkedServiceOrderId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 140 },
+        "quantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pendiente", "aceptado", "en_preparacion", "listo_recoger", "en_camino", "entregado", "rechazado"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderCode", "buyerId", "supplierId", "productName", "quantity", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "LogisticsTask": {
+      "title": "LogisticsTask",
+      "description": "Pickup or delivery assignment for motorizados.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskCode": { "type": "string", "maxLength": 32 },
+        "taskType": { "type": "string", "enum": ["recogida_equipo", "entrega_equipo", "repuesto_tecnico", "pedido_marketplace"] },
+        "referenceOrderId": { "type": "string", "maxLength": 128 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "pickupZone": { "type": "string", "maxLength": 120 },
+        "dropoffZone": { "type": "string", "maxLength": 120 },
+        "distanceKm": { "type": "number" },
+        "fee": { "type": "number" },
+        "status": { "type": "string", "enum": ["disponible", "aceptado", "recogido", "en_ruta", "entregado"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskCode", "taskType", "pickupZone", "dropoffZone", "fee", "status", "createdAt", "updatedAt"]
+    },
+    "WarrantyClaim": {
+      "title": "WarrantyClaim",
+      "description": "Post-service warranty record and active claim requests.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceOrderId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentSummary": { "type": "string", "maxLength": 180 },
+        "workPerformed": { "type": "string", "maxLength": 300 },
+        "validUntil": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["vigente", "solicitada", "en_revision", "aprobada", "cerrada"] },
+        "claimReason": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "serviceOrderId", "clientId", "equipmentSummary", "workPerformed", "validUntil", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Configurable business rules, commissions, and fees managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "techCommissionPct": { "type": "number" },
+        "marketplaceCommissionPct": { "type": "number" },
+        "logisticsCommissionPct": { "type": "number" },
+        "pickupBaseFee": { "type": "number" },
+        "diagnosticBaseFee": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "techCommissionPct", "marketplaceCommissionPct", "logisticsCommissionPct", "pickupBaseFee", "diagnosticBaseFee", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Financial settlement and commission ledger record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "beneficiaryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "beneficiaryRole": { "type": "string", "maxLength": 40 },
+        "grossAmount": { "type": "number" },
+        "commissionPct": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pendiente", "liquidado", "reembolsado"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderCode", "beneficiaryId", "beneficiaryRole", "grossAmount", "commissionAmount", "netAmount", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer service ticket or operational incident.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["abierto", "en_proceso", "resuelto"] },
+        "resolutionNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational and security audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 140 },
+        "target": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorRole", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profiles and RBAC roles with owner and staff access."
+    },
+    "/public_directory/{partnerId}": {
+      "schema": { "$ref": "#/entities/PublicPartnerDirectory" },
+      "description": "Public directory of verified technicians and commercial suppliers without PII."
+    },
+    "/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/ClientEquipment" },
+      "description": "Client registered technological devices."
+    },
+    "/service_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ServiceOrder" },
+      "description": "Service requests and workflow lifecycle across domicilio, taller, and recogida."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductListing" },
+      "description": "Marketplace hardware, parts, peripherals, and software catalog."
+    },
+    "/marketplace_orders/{mpOrderId}": {
+      "schema": { "$ref": "#/entities/MarketplaceOrder" },
+      "description": "Marketplace orders placed by clients or technicians."
+    },
+    "/logistics_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/LogisticsTask" },
+      "description": "Transport and delivery tasks executed by motorizados."
+    },
+    "/warranties/{warrantyId}": {
+      "schema": { "$ref": "#/entities/WarrantyClaim" },
+      "description": "Active service warranties and client warranty requests."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Configurable commissions and fees managed exclusively by Super Admin."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Financial settlement records for technicians, suppliers, riders, and PROACCENT."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer service tickets and claims."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable operational audit logs."
+    }
+  }
+}

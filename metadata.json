@@ -1,0 +1,6 @@
+{
+  "name": "PROACCENT NEXT",
+  "description": "Ecosistema tecnológico integral de servicios técnicos a domicilio, taller especializado, marketplace de repuestos y logística operado por PROACCENT ENTERPRISES.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
